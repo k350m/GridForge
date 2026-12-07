@@ -21,6 +21,37 @@ jobs:
       with:
         dotnet-version: 8.0.x
 
+    - name: Generate Multi-Size app.ico from logo.png
+      shell: pwsh
+      run: |
+        Add-Type -AssemblyName System.Drawing
+        $png = [System.Drawing.Bitmap]::FromFile("logo.png")
+        $sizes = @(16, 32, 48, 256)
+        $fs = [System.IO.File]::Create("app.ico")
+        $bw = New-Object System.IO.BinaryWriter($fs)
+        $bw.Write([uint16]0); $bw.Write([uint16]1); $bw.Write([uint16]$sizes.Count)
+        $offset = 6 + (16 * $sizes.Count)
+        $streams = @()
+        foreach ($s in $sizes) {
+            $bmp = New-Object System.Drawing.Bitmap($s, $s)
+            $g = [System.Drawing.Graphics]::FromImage($bmp)
+            $g.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+            $g.DrawImage($png, 0, 0, $s, $s)
+            $g.Dispose()
+            $ms = New-Object System.IO.MemoryStream
+            $bmp.Save($ms, [System.Drawing.Imaging.ImageFormat]::Png)
+            $bmp.Dispose()
+            $bytes = $ms.ToArray()
+            $streams += ,$bytes
+            $bw.Write([byte]($s -band 0xFF)); $bw.Write([byte]($s -band 0xFF))
+            $bw.Write([byte]0); $bw.Write([byte]0)
+            $bw.Write([uint16]1); $bw.Write([uint16]32)
+            $bw.Write([uint32]$bytes.Length); $bw.Write([uint32]$offset)
+            $offset += $bytes.Length
+        }
+        foreach ($b in $streams) { $bw.Write($b) }
+        $bw.Close(); $fs.Close(); $png.Dispose()
+
     - name: Publish Portable App
       run: dotnet publish GridForge.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o ./release_folder
 
@@ -31,10 +62,10 @@ jobs:
     - name: Publish to GitHub Releases
       uses: softprops/action-gh-release@v2
       with:
-        tag_name: v4.0.${{ github.run_number }}
-        name: GridForge v4.0.${{ github.run_number }}
+        tag_name: v5.0.${{ github.run_number }}
+        name: GridForge v5.0.${{ github.run_number }}
         body: |
-          **GridForge v4.0** — Universal Streaming Excel Merger & Dynamic Filter Engine (Windows x64 Portable).
+          **GridForge v5.0** — Universal Streaming Excel Merger & Visual Filter Builder (Windows x64 Portable).
           
           ### Quick Start:
           1. Download `GridForge-Windows-x64.zip` below.
