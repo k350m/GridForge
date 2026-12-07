@@ -120,21 +120,3 @@ jobs:
           git commit -m "chore: auto-update app screenshots [skip ci]"
           git push
         }
-
-    - name: Create ZIP Archive
-      shell: pwsh
-      run: Compress-Archive -Path ./release_folder/* -DestinationPath ./GridForge-Windows-x64.zip -Force
-
-    - name: Publish to GitHub Releases
-      uses: softprops/action-gh-release@v2
-      with:
-        tag_name: v5.0.${{ github.run_number }}
-        name: GridForge v5.0.${{ github.run_number }}
-        body: |
-          **GridForge v5.0** — Universal Streaming Excel Merger & Visual Filter Builder (Windows x64 Portable).
-          
-          ### Quick Start:
-          1. Download `GridForge-Windows-x64.zip` below.
-          2. Extract to any folder (no admin privileges required).
-          3. Run `GridForge.exe`.
-        files: ./GridForge-Windows-x64.zip
