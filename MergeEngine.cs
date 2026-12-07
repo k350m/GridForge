@@ -58,7 +58,6 @@ namespace GridForge
         public string OutputPath { get; set; } = "";
         public double ElapsedSeconds { get; set; }
     }
-
     public static class MergeEngine
     {
         public static string IndexToColumnLetter(int index)
@@ -102,60 +101,49 @@ namespace GridForge
             } while (reader.NextResult());
             return list;
         }
-        public static List<ColumnInfo> ReadColumnHeaders(string filePath, string sheetName, int headerRowNumber)
+    public static class MergeEngine
+    {
+        public static string IndexToColumnLetter(int index)
         {
-            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-            var cols = new List<ColumnInfo>();
-            int targetRow = Math.Max(1, headerRowNumber);
-
-            using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 65536);
-            using var reader = ExcelReaderFactory.CreateReader(stream);
-
-            do
+            string res = "";
+            int n = index + 1;
+            while (n > 0)
             {
-                if (!string.IsNullOrWhiteSpace(sheetName) &&
-                    !reader.Name.Equals(sheetName.Trim(), StringComparison.OrdinalIgnoreCase) &&
-                    !reader.Name.Contains(sheetName.Trim(), StringComparison.OrdinalIgnoreCase))
-                    continue;
-
-                int r = 0;
-                int maxCols = 0;
-                string[] lastValidHeaders = Array.Empty<string>();
-
-                while (reader.Read())
-                {
-                    r++;
-                    if (reader.FieldCount > maxCols)
-                    {
-                        maxCols = reader.FieldCount;
-                        Array.Resize(ref lastValidHeaders, maxCols);
-                    }
-
-                    for (int c = 0; c < reader.FieldCount; c++)
-                    {
-                        string val = reader.GetValue(c)?.ToString()?.Replace("\r", " ").Replace("\n", " ").Trim() ?? "";
-                        if (!string.IsNullOrEmpty(val))
-                            lastValidHeaders[c] = val;
-                    }
-
-                    if (r >= targetRow) break;
-                }
-
-                for (int c = 0; c < maxCols; c++)
-                {
-                    cols.Add(new ColumnInfo
-                    {
-                        Index = c,
-                        Letter = IndexToColumnLetter(c),
-                        HeaderName = c < lastValidHeaders.Length ? (lastValidHeaders[c] ?? "") : ""
-                    });
-                }
-                break;
-            } while (reader.NextResult());
-
-            return cols;
+                int rem = (n - 1) % 26;
+                res = (char)('A' + rem) + res;
+                n = (n - 1) / 26;
+            }
+            return res;
         }
 
+        public static int ColumnToIndex(string col)
+        {
+            if (string.IsNullOrWhiteSpace(col)) return -1;
+            string s = col.Trim().ToUpperInvariant();
+            if (s.StartsWith("[") && s.Contains(']'))
+                s = s.Substring(1, s.IndexOf(']') - 1).Trim();
+
+            int sum = 0;
+            for (int i = 0; i < s.Length; i++)
+            {
+                if (s[i] < 'A' || s[i] > 'Z') return -1;
+                sum = sum * 26 + (s[i] - 'A' + 1);
+            }
+            return sum - 1;
+        }
+
+        public static List<string> ReadSheetNames(string filePath)
+        {
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+            var list = new List<string>();
+            using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 65536);
+            using var reader = ExcelReaderFactory.CreateReader(stream);
+            do
+            {
+                list.Add(reader.Name);
+            } while (reader.NextResult());
+            return list;
+        }
         public static Dictionary<string, int> ScanUniqueColumnValues(string[] files, string sheetName, int headerRows, int colIndex, CancellationToken ct)
         {
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -199,7 +187,7 @@ namespace GridForge
             return freq;
         }
         public static MergeReport Run(
-            string[] files, string outputPath, MergeProfile profile, bool isRu,
+            string[] files, string outputPath, MergeProfile profile, int lang,
             IProgress<(int pct, string status)> progress, CancellationToken ct)
         {
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -248,7 +236,6 @@ namespace GridForge
 
             using var wb = new XLWorkbook();
             var ws = wb.Worksheets.Add($"{baseSheet}_{sheetNum}");
-
             for (int f = 0; f < files.Length; f++)
             {
                 ct.ThrowIfCancellationRequested();
@@ -256,9 +243,12 @@ namespace GridForge
                 string fName = Path.GetFileName(file);
                 int basePct = (f * 78) / files.Length;
 
-                progress?.Report((basePct, isRu
-                    ? $"Файл {f + 1}/{files.Length}: {fName}"
-                    : $"File {f + 1}/{files.Length}: {fName}"));
+                progress?.Report((basePct, lang switch
+                {
+                    1 => $"Файл {f + 1}/{files.Length}: {fName}",
+                    2 => $"Dosya {f + 1}/{files.Length}: {fName}",
+                    _ => $"File {f + 1}/{files.Length}: {fName}"
+                }));
 
                 using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1048576, FileOptions.SequentialScan);
                 using var reader = ExcelReaderFactory.CreateReader(fs);
@@ -294,9 +284,12 @@ namespace GridForge
                         {
                             ct.ThrowIfCancellationRequested();
                             double rps = (kept + removed) / Math.Max(0.1, sw.Elapsed.TotalSeconds);
-                            progress?.Report((basePct, isRu
-                                ? $"Файл {f + 1}/{files.Length} | Строк: {kept:N0} | Лист #{sheetNum} | Скорость: {rps:N0} стр/с"
-                                : $"File {f + 1}/{files.Length} | Kept: {kept:N0} | Sheet #{sheetNum} | Speed: {rps:N0} rows/s"));
+                            progress?.Report((basePct, lang switch
+                            {
+                                1 => $"Файл {f + 1}/{files.Length} | Строк: {kept:N0} | Лист #{sheetNum} | Скорость: {rps:N0} стр/с",
+                                2 => $"Dosya {f + 1}/{files.Length} | Alınan: {kept:N0} | Sayfa #{sheetNum} | Hız: {rps:N0} satır/sn",
+                                _ => $"File {f + 1}/{files.Length} | Kept: {kept:N0} | Sheet #{sheetNum} | Speed: {rps:N0} rows/s"
+                            }));
                         }
 
                         if (!EvaluateRow(reader, fCount, includeGroups, excludeRules))
@@ -336,33 +329,33 @@ namespace GridForge
                     if (!string.IsNullOrWhiteSpace(profile.SheetName)) break;
                 } while (reader.NextResult());
             }
-
             if (buffer.Count > 0)
             {
                 FlushRows(ws, buffer, profile.HeaderRows + 1 + (rowsOnSheet - buffer.Count));
                 buffer.Clear();
             }
             StyleHeader(ws, profile.HeaderRows, maxCols);
+
             string finalPath;
             if (!profile.ExportAsXlsb)
             {
                 finalPath = Path.ChangeExtension(outputPath, ".xlsx");
-                progress?.Report((85, isRu ? "Сохранение .xlsx..." : "Saving .xlsx workbook..."));
+                progress?.Report((85, lang switch { 1 => "Сохранение .xlsx...", 2 => ".xlsx kaydediliyor...", _ => "Saving .xlsx workbook..." }));
                 wb.SaveAs(finalPath);
             }
             else
             {
                 string tmpXlsx = Path.Combine(Path.GetTempPath(), $"gf_tmp_{Guid.NewGuid():N}.xlsx");
-                progress?.Report((82, isRu ? "Запись буферного файла..." : "Writing intermediate workbook..."));
+                progress?.Report((82, lang switch { 1 => "Запись буферного файла...", 2 => "Geçici dosya yazılıyor...", _ => "Writing intermediate workbook..." }));
                 wb.SaveAs(tmpXlsx);
 
-                progress?.Report((90, isRu ? "Конвертация в бинарный .xlsb..." : "Converting to binary .xlsb..."));
+                progress?.Report((90, lang switch { 1 => "Конвертация в бинарный .xlsb...", 2 => ".xlsb formatına dönüştürülüyor...", _ => "Converting to binary .xlsb..." }));
                 finalPath = ConvertToXlsb(tmpXlsx, outputPath);
                 try { if (File.Exists(tmpXlsx)) File.Delete(tmpXlsx); } catch { }
             }
 
             sw.Stop();
-            progress?.Report((100, isRu ? "Завершено!" : "Completed!"));
+            progress?.Report((100, lang switch { 1 => "Завершено!", 2 => "Tamamlandı!", _ => "Completed!" }));
 
             return new MergeReport
             {
@@ -373,7 +366,6 @@ namespace GridForge
                 ElapsedSeconds = sw.Elapsed.TotalSeconds
             };
         }
-
         private static bool EvaluateRow(
             IExcelDataReader reader, int fCount,
             Dictionary<int, List<(int Col, FilterOperator Op, string Val)>> includeGroups,
