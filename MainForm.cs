@@ -9,6 +9,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
+
 namespace GridForge
 {
     public sealed class MainForm : Form
@@ -69,6 +70,9 @@ namespace GridForge
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             BackColor = Color.FromArgb(248, 250, 252);
+            Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+            AllowDrop = true;
+
             AllowDrop = true;
             DragEnter += (_, e) => { if (e.Data?.GetDataPresent(DataFormats.FileDrop) == true) e.Effect = DragDropEffects.Copy; };
             DragDrop += MainForm_DragDrop;
