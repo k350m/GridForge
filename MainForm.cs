@@ -83,7 +83,7 @@ namespace GridForge
             DragEnter += (_, e) => { if (e.Data?.GetDataPresent(DataFormats.FileDrop) == true) e.Effect = DragDropEffects.Copy; };
             DragDrop += MainForm_DragDrop;
 
-            pnlHeader = new Panel { Dock = DockStyle.Top, Height = 62, BackColor = Color.FromArgb(24, 58, 92) };
+            pnlHeader = new Panel { Dock = DockStyle.Top, Height = 62, BackColor = Color.FromArgb(24, 58, 92), Padding = new Padding(0, 15, 18, 15) };
             lblAppTitle = new Label
             {
                 Font = new Font("Segoe UI", 13f, FontStyle.Bold),
@@ -101,15 +101,15 @@ namespace GridForge
             btnLang = new Button
             {
                 Text = "EN / RU / TR",
-                Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
                 ForeColor = Color.White,
                 BackColor = Color.FromArgb(37, 84, 130),
                 FlatStyle = FlatStyle.Flat,
-                Location = new Point(925, 16),
-                Size = new Size(100, 30),
-                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Dock = DockStyle.Right,
+                Width = 115,
                 Cursor = Cursors.Hand
             };
+
             btnLang.FlatAppearance.BorderColor = Color.FromArgb(71, 118, 164);
             btnLang.Click += (_, _) =>
             {
