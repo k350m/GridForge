@@ -18,21 +18,27 @@ namespace GridForge
 
         private readonly List<(string Val, int Count)> _allItems;
         private readonly HashSet<string> _checkedSet = new(StringComparer.OrdinalIgnoreCase);
-        private readonly bool _isRu;
+        private readonly int _lang; // 0 = EN, 1 = RU, 2 = TR
 
         public FilterOperator ChosenOperator { get; private set; } = FilterOperator.ExcludeEquals;
         public List<string> SelectedValues => _checkedSet.ToList();
 
-        public ValuePickerDialog(string columnTitle, Dictionary<string, int> frequencies, bool isRu)
+        public ValuePickerDialog(string columnTitle, Dictionary<string, int> frequencies, int lang)
         {
-            _isRu = isRu;
+            _lang = lang;
             _allItems = frequencies
                 .OrderByDescending(x => x.Value)
                 .ThenBy(x => x.Key, StringComparer.OrdinalIgnoreCase)
                 .Select(x => (x.Key, x.Value))
                 .ToList();
 
-            Text = isRu ? $"Значения столбца: {columnTitle}" : $"Column Values: {columnTitle}";
+            Text = _lang switch
+            {
+                1 => $"Значения столбца: {columnTitle}",
+                2 => $"Sütun Değerleri: {columnTitle}",
+                _ => $"Column Values: {columnTitle}"
+            };
+
             Size = new Size(560, 520);
             StartPosition = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -42,9 +48,12 @@ namespace GridForge
 
             var lblHint = new Label
             {
-                Text = isRu
-                    ? $"Найдено уникальных значений: {_allItems.Count:N0}. Отметьте галочками нужные:"
-                    : $"Found {_allItems.Count:N0} unique values. Check items to filter:",
+                Text = _lang switch
+                {
+                    1 => $"Найдено уникальных значений: {_allItems.Count:N0}. Отметьте галочками нужные:",
+                    2 => $"Benzersiz değer sayısı: {_allItems.Count:N0}. Filtrelemek istediklerinizi işaretleyin:",
+                    _ => $"Found {_allItems.Count:N0} unique values. Check items to filter:"
+                },
                 Location = new Point(16, 14),
                 AutoSize = true,
                 Font = new Font("Segoe UI", 9f, FontStyle.Bold),
@@ -56,7 +65,12 @@ namespace GridForge
                 Location = new Point(16, 40),
                 Size = new Size(510, 25),
                 Font = new Font("Segoe UI", 9.5f),
-                PlaceholderText = isRu ? "Быстрый поиск по значениям..." : "Search values..."
+                PlaceholderText = _lang switch
+                {
+                    1 => "Быстрый поиск по значениям...",
+                    2 => "Değerler içinde hızlı ara...",
+                    _ => "Search values..."
+                }
             };
             txtSearch.TextChanged += (_, _) => PopulateList(txtSearch.Text.Trim());
 
@@ -72,18 +86,18 @@ namespace GridForge
 
             btnSelectAll = new Button
             {
-                Text = isRu ? "Отметить видимые" : "Check Visible",
+                Text = _lang switch { 1 => "Отметить видимые", 2 => "Görünenleri İşaretle", _ => "Check Visible" },
                 Location = new Point(16, 382),
-                Size = new Size(140, 28),
+                Size = new Size(150, 28),
                 Font = new Font("Segoe UI", 8.5f)
             };
             btnSelectAll.Click += (_, _) => SetAllVisibleChecked(true);
 
             btnUnselectAll = new Button
             {
-                Text = isRu ? "Снять все" : "Uncheck All",
-                Location = new Point(164, 382),
-                Size = new Size(120, 28),
+                Text = _lang switch { 1 => "Снять все", 2 => "Tümünü Kaldır", _ => "Uncheck All" },
+                Location = new Point(174, 382),
+                Size = new Size(125, 28),
                 Font = new Font("Segoe UI", 8.5f)
             };
             btnUnselectAll.Click += (_, _) =>
@@ -94,7 +108,7 @@ namespace GridForge
 
             btnExcludeChecked = new Button
             {
-                Text = isRu ? "ИСКЛЮЧИТЬ отмеченные" : "EXCLUDE Checked",
+                Text = _lang switch { 1 => "ИСКЛЮЧИТЬ отмеченные", 2 => "İŞARETLİLERİ ÇIKAR", _ => "EXCLUDE Checked" },
                 Location = new Point(16, 424),
                 Size = new Size(195, 38),
                 BackColor = Color.FromArgb(185, 28, 28),
@@ -113,7 +127,7 @@ namespace GridForge
 
             btnIncludeChecked = new Button
             {
-                Text = isRu ? "ОСТАВИТЬ только отмеченные" : "INCLUDE Only Checked",
+                Text = _lang switch { 1 => "ОСТАВИТЬ только отмеченные", 2 => "SADECE İŞARETLİLERİ AL", _ => "INCLUDE Only Checked" },
                 Location = new Point(219, 424),
                 Size = new Size(205, 38),
                 BackColor = Color.FromArgb(22, 101, 52),
@@ -132,7 +146,7 @@ namespace GridForge
 
             btnCancel = new Button
             {
-                Text = isRu ? "Отмена" : "Cancel",
+                Text = _lang switch { 1 => "Отмена", 2 => "İptal", _ => "Cancel" },
                 Location = new Point(432, 424),
                 Size = new Size(94, 38),
                 Font = new Font("Segoe UI", 9f)
@@ -155,7 +169,12 @@ namespace GridForge
                     continue;
 
                 string display = item.Val.Length == 0
-                    ? (_isRu ? $"<Пусто>  ({item.Count:N0} стр.)" : $"<Blank>  ({item.Count:N0} rows)")
+                    ? _lang switch
+                    {
+                        1 => $"<Пусто>  ({item.Count:N0} стр.)",
+                        2 => $"<Boş>  ({item.Count:N0} satır)",
+                        _ => $"<Blank>  ({item.Count:N0} rows)"
+                    }
                     : $"{item.Val}  ({item.Count:N0})";
 
                 int idx = chkValues.Items.Add(new ValueItem(item.Val, display));
