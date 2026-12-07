@@ -55,6 +55,72 @@ jobs:
     - name: Publish Portable App
       run: dotnet publish GridForge.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o ./release_folder
 
+    - name: Take App Screenshots (EN & RU)
+      shell: pwsh
+      run: |
+        Add-Type -AssemblyName System.Windows.Forms
+        Add-Type -AssemblyName System.Drawing
+        Add-Type @"
+          using System;
+          using System.Runtime.InteropServices;
+          public class Win32 {
+            [StructLayout(LayoutKind.Sequential)]
+            public struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+            [DllImport("user32.dll")]
+            public static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+            [DllImport("user32.dll")]
+            public static extern bool SetForegroundWindow(IntPtr hWnd);
+            [DllImport("user32.dll")]
+            public static extern void mouse_event(uint dwFlags, int dx, int dy, uint dwData, int dwExtraInfo);
+          }
+        "@
+
+        New-Item -ItemType Directory -Force -Path ./screenshots | Out-Null
+        $proc = Start-Process -FilePath "./release_folder/GridForge.exe" -PassThru
+        Start-Sleep -Seconds 3
+
+        $hwnd = $proc.MainWindowHandle
+        [Win32]::SetForegroundWindow($hwnd) | Out-Null
+        Start-Sleep -Milliseconds 500
+
+        $rect = New-Object Win32+RECT
+        [Win32]::GetWindowRect($hwnd, [ref]$rect) | Out-Null
+        $w = $rect.Right - $rect.Left
+        $h = $rect.Bottom - $rect.Top
+
+        if ($w -gt 0 -and $h -gt 0) {
+            # 1. Скриншот на английском
+            $bmpEn = New-Object System.Drawing.Bitmap($w, $h)
+            $gEn = [System.Drawing.Graphics]::FromImage($bmpEn)
+            $gEn.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bmpEn.Size)
+            $bmpEn.Save("./screenshots/main_en.png", [System.Drawing.Imaging.ImageFormat]::Png)
+            $gEn.Dispose(); $bmpEn.Dispose()
+
+            # 2. Клик по кнопке EN / RU в правом верхнем углу и скриншот на русском
+            [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point(($rect.Left + 910), ($rect.Top + 60))
+            [Win32]::mouse_event(0x0002, 0, 0, 0, 0)
+            [Win32]::mouse_event(0x0004, 0, 0, 0, 0)
+            Start-Sleep -Milliseconds 600
+
+            $bmpRu = New-Object System.Drawing.Bitmap($w, $h)
+            $gRu = [System.Drawing.Graphics]::FromImage($bmpRu)
+            $gRu.CopyFromScreen($rect.Left, $rect.Top, 0, 0, $bmpRu.Size)
+            $bmpRu.Save("./screenshots/main_ru.png", [System.Drawing.Imaging.ImageFormat]::Png)
+            $gRu.Dispose(); $bmpRu.Dispose()
+        }
+        Stop-Process -Id $proc.Id -Force
+
+    - name: Commit Screenshots to Repo
+      shell: pwsh
+      run: |
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@https://github.com"
+        git add screenshots/*.png
+        if (git status --porcelain) {
+          git commit -m "chore: auto-update app screenshots [skip ci]"
+          git push
+        }
+
     - name: Create ZIP Archive
       shell: pwsh
       run: Compress-Archive -Path ./release_folder/* -DestinationPath ./GridForge-Windows-x64.zip -Force
