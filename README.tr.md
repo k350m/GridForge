@@ -27,6 +27,10 @@
 
 Büyük dosyalarda donan veya hata veren standart Excel işlemleri ve PowerQuery yerine, dosyaları seçtiğiniz anda tabloyu otomatik tarar: **hangi sütunların kalacağını kutucuklarla seçebilir**, **istediğiniz sütundaki verileri liste içinden işaretleyerek dahil edebilir veya çıkarabilir** ve **milyonlarca satırı otomatik sayfa bölme özelliğiyle tek bir `.xlsb` dosyasında** birleştirebilirsiniz.
 
+<div align="center">
+  <img src="screenshots/main_en.png" alt="GridForge Arayüzü" width="780" />
+</div>
+
 ---
 
 ## 📖 Adım Adım Kullanım Rehberi
