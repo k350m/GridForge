@@ -68,7 +68,7 @@ namespace GridForge
         private List<ColumnInfo> _detectedColumns = new();
         private readonly Dictionary<int, List<string>> _columnValuesCache = new();
         private CancellationTokenSource? _cts;
-        private bool _isRu = false;
+        private int _lang = 0; // 0 = English, 1 = Русский, 2 = Türkçe
 
         public MainForm()
         {
@@ -100,18 +100,22 @@ namespace GridForge
             };
             btnLang = new Button
             {
-                Text = "EN / RU",
+                Text = "EN / RU / TR",
                 Font = new Font("Segoe UI", 8.5f, FontStyle.Bold),
                 ForeColor = Color.White,
                 BackColor = Color.FromArgb(37, 84, 130),
                 FlatStyle = FlatStyle.Flat,
-                Location = new Point(950, 16),
-                Size = new Size(76, 30),
+                Location = new Point(925, 16),
+                Size = new Size(100, 30),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 Cursor = Cursors.Hand
             };
             btnLang.FlatAppearance.BorderColor = Color.FromArgb(71, 118, 164);
-            btnLang.Click += (_, _) => { _isRu = !_isRu; UpdateLocalization(); };
+            btnLang.Click += (_, _) =>
+            {
+                _lang = (_lang + 1) % 3;
+                UpdateLocalization();
+            };
             pnlHeader.Controls.AddRange(new Control[] { lblAppTitle, lblAppSub, btnLang });
             grpSource = new GroupBox
             {
@@ -253,7 +257,7 @@ namespace GridForge
             var colOp = new DataGridViewComboBoxColumn
             {
                 Name = "ColOp",
-                Width = 175,
+                Width = 200,
                 ValueMember = "Op",
                 DisplayMember = "Text",
                 DisplayStyle = DataGridViewComboBoxDisplayStyle.DropDownButton
@@ -340,9 +344,9 @@ namespace GridForge
 
         private List<OperatorChoice> GetLocalizedOperators()
         {
-            if (_isRu)
+            return _lang switch
             {
-                return new List<OperatorChoice>
+                1 => new List<OperatorChoice>
                 {
                     new() { Op = FilterOperator.ExcludeEquals, Text = "Исключить (точно равно)" },
                     new() { Op = FilterOperator.ExcludeContains, Text = "Исключить (содержит)" },
@@ -352,11 +356,19 @@ namespace GridForge
                     new() { Op = FilterOperator.IncludeStartsWith, Text = "Оставить (начинается с)" },
                     new() { Op = FilterOperator.NotEmpty, Text = "Только не пустые" },
                     new() { Op = FilterOperator.IsEmpty, Text = "Только пустые" }
-                };
-            }
-            else
-            {
-                return new List<OperatorChoice>
+                },
+                2 => new List<OperatorChoice>
+                {
+                    new() { Op = FilterOperator.ExcludeEquals, Text = "Hariç Tut (Tam Eşleşme)" },
+                    new() { Op = FilterOperator.ExcludeContains, Text = "Hariç Tut (İçerir)" },
+                    new() { Op = FilterOperator.ExcludeStartsWith, Text = "Hariç Tut (İle Başlar)" },
+                    new() { Op = FilterOperator.IncludeEquals, Text = "Sadece Al (Tam Eşleşme)" },
+                    new() { Op = FilterOperator.IncludeContains, Text = "Sadece Al (İçerir)" },
+                    new() { Op = FilterOperator.IncludeStartsWith, Text = "Sadece Al (İle Başlar)" },
+                    new() { Op = FilterOperator.NotEmpty, Text = "Sadece Dolu Olanlar" },
+                    new() { Op = FilterOperator.IsEmpty, Text = "Sadece Boş Olanlar" }
+                },
+                _ => new List<OperatorChoice>
                 {
                     new() { Op = FilterOperator.ExcludeEquals, Text = "Exclude (Equals)" },
                     new() { Op = FilterOperator.ExcludeContains, Text = "Exclude (Contains)" },
@@ -366,8 +378,8 @@ namespace GridForge
                     new() { Op = FilterOperator.IncludeStartsWith, Text = "Include Only (Starts With)" },
                     new() { Op = FilterOperator.NotEmpty, Text = "Not Empty (Skip Blanks)" },
                     new() { Op = FilterOperator.IsEmpty, Text = "Is Empty (Blanks Only)" }
-                };
-            }
+                }
+            };
         }
 
         private void GridRules_EditingControlShowing(object? sender, DataGridViewEditingControlShowingEventArgs e)
@@ -408,7 +420,12 @@ namespace GridForge
 
             if (!_columnValuesCache.TryGetValue(colIdx, out var cachedList))
             {
-                lblStatus.Text = _isRu ? $"Загрузка значений для столбца {colStr}..." : $"Loading values for {colStr}...";
+                lblStatus.Text = _lang switch
+                {
+                    1 => $"Загрузка значений для столбца {colStr}...",
+                    2 => $"{colStr} sütunu için değerler yükleniyor...",
+                    _ => $"Loading values for {colStr}..."
+                };
                 try
                 {
                     using var cts = new CancellationTokenSource();
@@ -421,7 +438,7 @@ namespace GridForge
                         .Where(k => k.Length > 0)
                         .ToList();
                     _columnValuesCache[colIdx] = cachedList;
-                    lblStatus.Text = _isRu ? "Готово." : "Ready.";
+                    lblStatus.Text = _lang switch { 1 => "Готово.", 2 => "Hazır.", _ => "Ready." };
                 }
                 catch
                 {
@@ -451,9 +468,9 @@ namespace GridForge
             for (int i = 0; i < gridRules.Rows.Count && i < savedOps.Count; i++)
                 gridRules.Rows[i].Cells["ColOp"].Value = savedOps[i];
 
-            if (_isRu)
+            if (_lang == 1) // Русский
             {
-                Text = "GridForge v5.1 — Визуальный конструктор и движок баз Excel";
+                Text = "GridForge v5.2 — Визуальный конструктор и движок баз Excel";
                 lblAppTitle.Text = "GridForge — Потоковый объединитель и визуальный фильтр таблиц Excel";
                 lblAppSub.Text = "Автоопределение имен столбцов • Выбор значений из списка • Разбивка по 900 тыс. строк • Экспорт в .XLSB";
                 grpSource.Text = "1. Исходные файлы (перетащите сюда или выберите)";
@@ -484,9 +501,42 @@ namespace GridForge
                 btnCancel.Text = "Отмена";
                 if (btnRun.Enabled) lblStatus.Text = "Выберите файлы Excel, чтобы увидеть названия столбцов и настроить фильтры.";
             }
-            else
+            else if (_lang == 2) // Türkçe
             {
-                Text = "GridForge v5.1 — Visual Excel Database Engine";
+                Text = "GridForge v5.2 — Görsel Excel Birleştirme ve Filtreleme Aracı";
+                lblAppTitle.Text = "GridForge — Hızlı Excel Birleştirici && Görsel Filtre Oluşturucu";
+                lblAppSub.Text = "Otomatik Sütun Algılama • Excel Tarzı Değer Seçimi • Otomatik Sayfa Bölme • .XLSB Çıktı";
+                grpSource.Text = "1. Kaynak Excel Dosyaları (Sürükle && Bırak veya Seç)";
+                btnSelectFiles.Text = "Dosya Seç...";
+                btnSelectFolder.Text = "Klasör Seç...";
+                btnClearFiles.Text = "Temizle";
+                grpConfig.Text = "2. Sayfa ve Satır Bölme Ayarları";
+                lblSheet.Text = "Sayfa (boş=tümü):";
+                lblHeaderRows.Text = "Başlık Satırı:";
+                lblMaxRows.Text = "Maks. Satır/Sayfa:";
+                chkAddSourceCol.Text = "+ Dosya Adı";
+                grpColumns.Text = "3A. Alınacak Sütunlar";
+                btnColsAll.Text = "Tümünü Seç";
+                btnColsNone.Text = "Seçimi Kaldır";
+                btnRefreshCols.Text = "Yenile";
+                grpRules.Text = "3B. Sütun Filtre Kuralları";
+                btnPickValues.Text = "🔍 Sütun Değerlerini Tara ve Kutucuklarla Seç (Excel Tarzı)...";
+                gridRules.Columns["ColLetter"]!.HeaderText = "Sütun";
+                gridRules.Columns["ColOp"]!.HeaderText = "Koşul";
+                gridRules.Columns["ColVal"]!.HeaderText = "Değer (listeden seç veya yaz)";
+                btnAddRule.Text = "+ Kural Ekle";
+                btnDelRule.Text = "- Sil";
+                btnClearRules.Text = "Temizle";
+                btnSavePreset.Text = "Şablon Kaydet";
+                btnLoadPreset.Text = "Şablon Yükle";
+                chkOpenAfter.Text = "İşlem bitince dosyayı otomatik aç";
+                btnRun.Text = "BİRLEŞTİR VE DIŞA AKTAR";
+                btnCancel.Text = "İptal";
+                if (btnRun.Enabled) lblStatus.Text = "Sütun isimlerini görmek ve filtre ayarlamak için Excel dosyalarını seçin.";
+            }
+            else // English (Default)
+            {
+                Text = "GridForge v5.2 — Visual Excel Database Engine";
                 lblAppTitle.Text = "GridForge — Streaming Excel Merger && Visual Filter Builder";
                 lblAppSub.Text = "Auto Column Header Detection • Excel-Style Value Picker • Auto Sheet Split • Binary .XLSB Export";
                 grpSource.Text = "1. Source Workbooks (Drag && Drop files here or browse)";
@@ -519,13 +569,26 @@ namespace GridForge
             }
             UpdateFilesLabel();
         }
-
         private void UpdateFilesLabel()
         {
             if (_files.Count == 0)
-                lblFilesInfo.Text = _isRu ? "Файлы не выбраны (можно перетащить мышью)" : "No files selected (Drag & Drop supported)";
+            {
+                lblFilesInfo.Text = _lang switch
+                {
+                    1 => "Файлы не выбраны (можно перетащить мышью)",
+                    2 => "Dosya seçilmedi (sürükleyip bırakabilirsiniz)",
+                    _ => "No files selected (Drag & Drop supported)"
+                };
+            }
             else
-                lblFilesInfo.Text = _isRu ? $"Выбрано файлов: {_files.Count} (шапка считана из 1-го файла)" : $"Selected workbooks: {_files.Count} (headers loaded from 1st file)";
+            {
+                lblFilesInfo.Text = _lang switch
+                {
+                    1 => $"Выбрано файлов: {_files.Count} (шапка считана из 1-го файла)",
+                    2 => $"Seçilen dosya: {_files.Count} (başlıklar 1. dosyadan okundu)",
+                    _ => $"Selected workbooks: {_files.Count} (headers loaded from 1st file)"
+                };
+            }
         }
 
         private void AddFilesAndDetectStructure(IEnumerable<string> paths)
@@ -589,13 +652,24 @@ namespace GridForge
         {
             if (_files.Count == 0 || _detectedColumns.Count == 0)
             {
-                MessageBox.Show(_isRu ? "Сначала выберите файлы Excel!" : "Please select Excel files first!", "GridForge", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                string warn = _lang switch
+                {
+                    1 => "Сначала выберите файлы Excel!",
+                    2 => "Önce Excel dosyalarını seçin!",
+                    _ => "Please select Excel files first!"
+                };
+                MessageBox.Show(warn, "GridForge", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
             using var colDialog = new Form
             {
-                Text = _isRu ? "Выберите столбец для фильтрации" : "Select Column to Filter",
+                Text = _lang switch
+                {
+                    1 => "Выберите столбец для фильтрации",
+                    2 => "Filtrelenecek Sütunu Seçin",
+                    _ => "Select Column to Filter"
+                },
                 Size = new Size(440, 155),
                 StartPosition = FormStartPosition.CenterParent,
                 FormBorderStyle = FormBorderStyle.FixedDialog,
@@ -617,7 +691,12 @@ namespace GridForge
 
             var btnScan = new Button
             {
-                Text = _isRu ? "Загрузить значения столбца" : "Scan Column Values",
+                Text = _lang switch
+                {
+                    1 => "Загрузить значения столбца",
+                    2 => "Sütun Değerlerini Yükle",
+                    _ => "Scan Column Values"
+                },
                 Location = new Point(16, 58),
                 Size = new Size(390, 34),
                 BackColor = Color.FromArgb(24, 58, 92),
@@ -632,7 +711,12 @@ namespace GridForge
                 return;
 
             btnPickValues.Enabled = false;
-            lblStatus.Text = _isRu ? $"Сканирование значений столбца {chosenCol.DisplayText}..." : $"Scanning values in {chosenCol.DisplayText}...";
+            lblStatus.Text = _lang switch
+            {
+                1 => $"Сканирование значений столбца {chosenCol.DisplayText}...",
+                2 => $"{chosenCol.DisplayText} sütunundaki değerler taranıyor...",
+                _ => $"Scanning values in {chosenCol.DisplayText}..."
+            };
 
             try
             {
@@ -641,9 +725,9 @@ namespace GridForge
                     _files.ToArray(), cmbSheet.Text.Trim(), (int)numHeaderRows.Value, chosenCol.Index, scanCts.Token));
 
                 _columnValuesCache[chosenCol.Index] = freqs.OrderByDescending(x => x.Value).Select(x => x.Key).Where(k => k.Length > 0).ToList();
-                lblStatus.Text = _isRu ? "Готово." : "Ready.";
+                lblStatus.Text = _lang switch { 1 => "Готово.", 2 => "Hazır.", _ => "Ready." };
 
-                using var valDlg = new ValuePickerDialog(chosenCol.DisplayText, freqs, _isRu);
+                using var valDlg = new ValuePickerDialog(chosenCol.DisplayText, freqs, _lang);
                 if (valDlg.ShowDialog(this) == DialogResult.OK && valDlg.SelectedValues.Count > 0)
                 {
                     foreach (var v in valDlg.SelectedValues)
@@ -682,7 +766,7 @@ namespace GridForge
         {
             using var ofd = new OpenFileDialog
             {
-                Title = _isRu ? "Выберите таблицы Excel" : "Select Excel Workbooks",
+                Title = _lang switch { 1 => "Выберите таблицы Excel", 2 => "Excel Dosyalarını Seçin", _ => "Select Excel Workbooks" },
                 Filter = "Excel Files (*.xlsb;*.xlsx;*.xlsm)|*.xlsb;*.xlsx;*.xlsm",
                 Multiselect = true
             };
@@ -694,7 +778,7 @@ namespace GridForge
         {
             using var fbd = new FolderBrowserDialog
             {
-                Description = _isRu ? "Выберите папку с таблицами Excel" : "Select folder containing Excel workbooks"
+                Description = _lang switch { 1 => "Выберите папку с таблицами Excel", 2 => "Excel dosyalarının bulunduğu klasörü seçin", _ => "Select folder containing Excel workbooks" }
             };
             if (fbd.ShowDialog() == DialogResult.OK)
             {
@@ -778,13 +862,25 @@ namespace GridForge
         {
             if (_files.Count == 0)
             {
-                MessageBox.Show(_isRu ? "Сначала выберите файлы или папку!" : "Please select files or a folder first!", "GridForge", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                string warn = _lang switch
+                {
+                    1 => "Сначала выберите файлы или папку!",
+                    2 => "Önce dosya veya klasör seçin!",
+                    _ => "Please select files or a folder first!"
+                };
+                MessageBox.Show(warn, "GridForge", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
             if (chkListColumns.Items.Count > 0 && chkListColumns.CheckedItems.Count == 0)
             {
-                MessageBox.Show(_isRu ? "Отметьте хотя бы один столбец для выгрузки!" : "Please check at least one column to export!", "GridForge", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                string warn = _lang switch
+                {
+                    1 => "Отметьте хотя бы один столбец для выгрузки!",
+                    2 => "Dışa aktarmak için en az bir sütun işaretleyin!",
+                    _ => "Please check at least one column to export!"
+                };
+                MessageBox.Show(warn, "GridForge", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
@@ -808,20 +904,28 @@ namespace GridForge
 
             try
             {
-                var rep = await Task.Run(() => MergeEngine.Run(_files.ToArray(), outPath, profile, _isRu, progress, _cts.Token));
+                var rep = await Task.Run(() => MergeEngine.Run(_files.ToArray(), outPath, profile, _lang, progress, _cts.Token));
 
                 if (chkOpenAfter.Checked && File.Exists(rep.OutputPath))
                     Process.Start(new ProcessStartInfo(rep.OutputPath) { UseShellExecute = true });
 
-                string msg = _isRu
-                    ? $"Обработка завершена за {rep.ElapsedSeconds:F2} сек.!\n\n• Сохранено строк: {rep.KeptRows:N0}\n• Исключено фильтром: {rep.FilteredOutRows:N0}\n• Создано листов: {rep.SheetsCreated}\n\nФайл:\n{rep.OutputPath}"
-                    : $"Completed in {rep.ElapsedSeconds:F2} sec.!\n\n• Kept rows: {rep.KeptRows:N0}\n• Filtered out rows: {rep.FilteredOutRows:N0}\n• Sheets created: {rep.SheetsCreated}\n\nSaved to:\n{rep.OutputPath}";
+                string msg = _lang switch
+                {
+                    1 => $"Обработка завершена за {rep.ElapsedSeconds:F2} сек.!\n\n• Сохранено строк: {rep.KeptRows:N0}\n• Исключено фильтром: {rep.FilteredOutRows:N0}\n• Создано листов: {rep.SheetsCreated}\n\nФайл:\n{rep.OutputPath}",
+                    2 => $"İşlem {rep.ElapsedSeconds:F2} sn. içinde tamamlandı!\n\n• Alınan satır: {rep.KeptRows:N0}\n• Filtrelenen satır: {rep.FilteredOutRows:N0}\n• Oluşturulan sayfa: {rep.SheetsCreated}\n\nDosya:\n{rep.OutputPath}",
+                    _ => $"Completed in {rep.ElapsedSeconds:F2} sec.!\n\n• Kept rows: {rep.KeptRows:N0}\n• Filtered out rows: {rep.FilteredOutRows:N0}\n• Sheets created: {rep.SheetsCreated}\n\nSaved to:\n{rep.OutputPath}"
+                };
 
                 MessageBox.Show(msg, "GridForge", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (OperationCanceledException)
             {
-                lblStatus.Text = _isRu ? "Операция отменена." : "Operation cancelled.";
+                lblStatus.Text = _lang switch
+                {
+                    1 => "Операция отменена.",
+                    2 => "İşlem iptal edildi.",
+                    _ => "Operation cancelled."
+                };
                 progressBar.Value = 0;
             }
             catch (Exception ex)
