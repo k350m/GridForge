@@ -2,10 +2,12 @@
 
 <img src="logo.png" width="130" alt="GridForge Logo" />
 
-#  GridForge
+# ⚡ GridForge
 
 **Universal High-Speed Streaming Merger, Visual Filter Builder & `.XLSB` Exporter for Massive Excel Databases**
+
 🌐 **English** | [Русский](README.ru.md) | [Türkçe](README.tr.md)
+
 [![Build Status](https://shields.io)](../../actions)
 [![Latest Release](https://shields.io)](../../releases/latest)
 [![.NET 8.0](https://shields.io)](https://microsoft.com)
@@ -24,6 +26,10 @@
 **GridForge** is a universal, zero-install Windows desktop utility built for engineers, project controls specialists, and data analysts working with massive multi-workbook Excel databases (`.xlsb`, `.xlsx`, `.xlsm`).
 
 Instead of rigid hardcoded scripts or slow PowerQuery workflows that crash on large datasets, GridForge automatically inspects your workbook structure upon file selection—letting you **visually check which columns to keep**, **scan any column for unique values to include or exclude**, and **stream millions of rows into compact binary `.xlsb` workbooks** with automatic sheet splitting.
+
+<div align="center">
+  <img src="screenshots/main_en.png" alt="GridForge English Interface" width="780" />
+</div>
 
 ---
 
