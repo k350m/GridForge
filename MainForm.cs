@@ -9,11 +9,17 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
-
 namespace GridForge
 {
     public sealed class MainForm : Form
     {
+        private sealed class OperatorChoice
+        {
+            public FilterOperator Op { get; set; }
+            public string Text { get; set; } = "";
+            public override string ToString() => Text;
+        }
+
         private readonly Panel pnlHeader;
         private readonly Label lblAppTitle;
         private readonly Label lblAppSub;
@@ -60,19 +66,19 @@ namespace GridForge
 
         private List<string> _files = new();
         private List<ColumnInfo> _detectedColumns = new();
+        private readonly Dictionary<int, List<string>> _columnValuesCache = new();
         private CancellationTokenSource? _cts;
         private bool _isRu = false;
 
         public MainForm()
         {
-            Size = new Size(980, 710);
+            Size = new Size(1060, 740);
+            MinimumSize = new Size(960, 680);
             StartPosition = FormStartPosition.CenterScreen;
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = false;
+            FormBorderStyle = FormBorderStyle.Sizable;
+            MaximizeBox = true;
             BackColor = Color.FromArgb(248, 250, 252);
             Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-            AllowDrop = true;
-
             AllowDrop = true;
             DragEnter += (_, e) => { if (e.Data?.GetDataPresent(DataFormats.FileDrop) == true) e.Effect = DragDropEffects.Copy; };
             DragDrop += MainForm_DragDrop;
@@ -99,8 +105,9 @@ namespace GridForge
                 ForeColor = Color.White,
                 BackColor = Color.FromArgb(37, 84, 130),
                 FlatStyle = FlatStyle.Flat,
-                Location = new Point(875, 16),
-                Size = new Size(72, 30),
+                Location = new Point(950, 16),
+                Size = new Size(76, 30),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
                 Cursor = Cursors.Hand
             };
             btnLang.FlatAppearance.BorderColor = Color.FromArgb(71, 118, 164);
@@ -109,7 +116,8 @@ namespace GridForge
             grpSource = new GroupBox
             {
                 Location = new Point(18, 70),
-                Size = new Size(928, 72),
+                Size = new Size(1008, 72),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(24, 58, 92)
             };
@@ -124,6 +132,7 @@ namespace GridForge
             {
                 _files.Clear();
                 _detectedColumns.Clear();
+                _columnValuesCache.Clear();
                 chkListColumns.Items.Clear();
                 UpdateFilesLabel();
             };
@@ -131,7 +140,8 @@ namespace GridForge
             lblFilesInfo = new Label
             {
                 Location = new Point(455, 31),
-                Size = new Size(460, 22),
+                Size = new Size(535, 22),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
                 Font = new Font("Segoe UI", 9f, FontStyle.Italic),
                 ForeColor = Color.FromArgb(71, 85, 105)
             };
@@ -140,23 +150,24 @@ namespace GridForge
             grpConfig = new GroupBox
             {
                 Location = new Point(18, 148),
-                Size = new Size(928, 74),
+                Size = new Size(1008, 74),
+                Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(24, 58, 92)
             };
             lblSheet = new Label { Location = new Point(14, 30), AutoSize = true, Font = new Font("Segoe UI", 9f), ForeColor = Color.Black };
-            cmbSheet = new ComboBox { Location = new Point(145, 27), Size = new Size(185, 24), Font = new Font("Segoe UI", 9f), Text = "SteelStructureDATA" };
+            cmbSheet = new ComboBox { Location = new Point(150, 27), Size = new Size(190, 24), Font = new Font("Segoe UI", 9f), Text = "SteelStructureDATA" };
             cmbSheet.SelectedIndexChanged += (_, _) => ReloadColumnsFromSelectedFile();
 
-            lblHeaderRows = new Label { Location = new Point(345, 30), AutoSize = true, Font = new Font("Segoe UI", 9f), ForeColor = Color.Black };
-            numHeaderRows = new NumericUpDown { Location = new Point(485, 27), Size = new Size(60, 24), Minimum = 1, Maximum = 50, Value = 4, Font = new Font("Segoe UI", 9f) };
+            lblHeaderRows = new Label { Location = new Point(355, 30), AutoSize = true, Font = new Font("Segoe UI", 9f), ForeColor = Color.Black };
+            numHeaderRows = new NumericUpDown { Location = new Point(495, 27), Size = new Size(60, 24), Minimum = 1, Maximum = 50, Value = 4, Font = new Font("Segoe UI", 9f) };
             numHeaderRows.ValueChanged += (_, _) => ReloadColumnsFromSelectedFile();
 
-            lblMaxRows = new Label { Location = new Point(560, 30), AutoSize = true, Font = new Font("Segoe UI", 9f), ForeColor = Color.Black };
+            lblMaxRows = new Label { Location = new Point(570, 30), AutoSize = true, Font = new Font("Segoe UI", 9f), ForeColor = Color.Black };
             numMaxRows = new NumericUpDown
             {
-                Location = new Point(685, 27),
-                Size = new Size(105, 24),
+                Location = new Point(695, 27),
+                Size = new Size(110, 24),
                 Minimum = 1000,
                 Maximum = 1040000,
                 Increment = 50000,
@@ -167,7 +178,7 @@ namespace GridForge
 
             chkAddSourceCol = new CheckBox
             {
-                Location = new Point(800, 29),
+                Location = new Point(820, 29),
                 AutoSize = true,
                 Font = new Font("Segoe UI", 8.8f),
                 ForeColor = Color.FromArgb(51, 65, 85),
@@ -178,107 +189,134 @@ namespace GridForge
             grpColumns = new GroupBox
             {
                 Location = new Point(18, 230),
-                Size = new Size(320, 330),
+                Size = new Size(320, 345),
+                Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left,
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(24, 58, 92)
             };
             chkListColumns = new CheckedListBox
             {
                 Location = new Point(12, 24),
-                Size = new Size(296, 258),
+                Size = new Size(296, 272),
+                Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left,
                 CheckOnClick = true,
                 Font = new Font("Segoe UI", 8.8f),
                 BorderStyle = BorderStyle.FixedSingle
             };
-            btnColsAll = CreateStyledButton(new Point(12, 290), new Size(92, 28), Color.FromArgb(226, 232, 240), Color.Black);
+            btnColsAll = CreateStyledButton(new Point(12, 305), new Size(92, 28), Color.FromArgb(226, 232, 240), Color.Black);
+            btnColsAll.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
             btnColsAll.Click += (_, _) => SetAllColumnsChecked(true);
 
-            btnColsNone = CreateStyledButton(new Point(110, 290), new Size(92, 28), Color.FromArgb(241, 245, 249), Color.FromArgb(71, 85, 105));
+            btnColsNone = CreateStyledButton(new Point(110, 305), new Size(92, 28), Color.FromArgb(241, 245, 249), Color.FromArgb(71, 85, 105));
+            btnColsNone.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
             btnColsNone.Click += (_, _) => SetAllColumnsChecked(false);
 
-            btnRefreshCols = CreateStyledButton(new Point(208, 290), new Size(100, 28), Color.FromArgb(240, 249, 255), Color.FromArgb(3, 105, 161));
+            btnRefreshCols = CreateStyledButton(new Point(208, 305), new Size(100, 28), Color.FromArgb(240, 249, 255), Color.FromArgb(3, 105, 161));
+            btnRefreshCols.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
             btnRefreshCols.Click += (_, _) => ReloadColumnsFromSelectedFile();
 
             grpColumns.Controls.AddRange(new Control[] { chkListColumns, btnColsAll, btnColsNone, btnRefreshCols });
-
             grpRules = new GroupBox
             {
                 Location = new Point(348, 230),
-                Size = new Size(598, 330),
+                Size = new Size(678, 345),
+                Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
                 Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(24, 58, 92)
             };
 
-            btnPickValues = CreateStyledButton(new Point(12, 24), new Size(574, 32), Color.FromArgb(3, 105, 161), Color.White);
+            btnPickValues = CreateStyledButton(new Point(12, 24), new Size(654, 32), Color.FromArgb(3, 105, 161), Color.White);
+            btnPickValues.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
             btnPickValues.Click += BtnPickValues_Click;
 
             gridRules = new DataGridView
             {
                 Location = new Point(12, 64),
-                Size = new Size(574, 218),
+                Size = new Size(654, 232),
+                Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
                 AllowUserToAddRows = false,
                 RowHeadersVisible = false,
                 SelectionMode = DataGridViewSelectionMode.FullRowSelect,
                 BackgroundColor = Color.White,
                 BorderStyle = BorderStyle.FixedSingle,
+                AutoSizeRowsMode = DataGridViewAutoSizeRowsMode.AllCells,
                 Font = new Font("Segoe UI", 8.8f)
             };
+            gridRules.DefaultCellStyle.WrapMode = DataGridViewTriState.True;
 
             var colLetter = new DataGridViewComboBoxColumn
             {
                 Name = "ColLetter",
-                Width = 180,
+                Width = 185,
                 DisplayStyle = DataGridViewComboBoxDisplayStyle.DropDownButton
             };
             var colOp = new DataGridViewComboBoxColumn
             {
                 Name = "ColOp",
-                Width = 145,
-                DataSource = Enum.GetValues(typeof(FilterOperator))
+                Width = 175,
+                ValueMember = "Op",
+                DisplayMember = "Text",
+                DisplayStyle = DataGridViewComboBoxDisplayStyle.DropDownButton
             };
-            var colVal = new DataGridViewTextBoxColumn { Name = "ColVal", AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill };
+            var colVal = new DataGridViewComboBoxColumn
+            {
+                Name = "ColVal",
+                AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill,
+                DisplayStyle = DataGridViewComboBoxDisplayStyle.DropDownButton
+            };
             gridRules.Columns.AddRange(new DataGridViewColumn[] { colLetter, colOp, colVal });
             gridRules.DataError += (_, _) => { };
+            gridRules.EditingControlShowing += GridRules_EditingControlShowing;
+            gridRules.CellValueChanged += GridRules_CellValueChanged;
+            gridRules.CurrentCellDirtyStateChanged += (_, _) => { if (gridRules.IsCurrentCellDirty) gridRules.CommitEdit(DataGridViewDataErrorContexts.Commit); };
 
-            btnAddRule = CreateStyledButton(new Point(12, 290), new Size(105, 28), Color.FromArgb(226, 232, 240), Color.Black);
+            btnAddRule = CreateStyledButton(new Point(12, 305), new Size(105, 28), Color.FromArgb(226, 232, 240), Color.Black);
+            btnAddRule.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
             btnAddRule.Click += (_, _) =>
             {
                 string defaultCol = colLetter.Items.Count > 0 ? colLetter.Items[0]!.ToString()! : "V";
-                gridRules.Rows.Add(defaultCol, FilterOperator.ExcludeEquals, "");
+                int rIdx = gridRules.Rows.Add(defaultCol, FilterOperator.ExcludeEquals, "");
+                _ = PopulateValuesDropdownForRowAsync(rIdx);
             };
 
-            btnDelRule = CreateStyledButton(new Point(123, 290), new Size(95, 28), Color.FromArgb(254, 226, 226), Color.FromArgb(153, 27, 27));
+            btnDelRule = CreateStyledButton(new Point(123, 305), new Size(95, 28), Color.FromArgb(254, 226, 226), Color.FromArgb(153, 27, 27));
+            btnDelRule.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
             btnDelRule.Click += (_, _) =>
             {
                 foreach (DataGridViewRow r in gridRules.SelectedRows)
                     if (!r.IsNewRow) gridRules.Rows.Remove(r);
             };
 
-            btnClearRules = CreateStyledButton(new Point(224, 290), new Size(85, 28), Color.FromArgb(241, 245, 249), Color.FromArgb(71, 85, 105));
+            btnClearRules = CreateStyledButton(new Point(224, 305), new Size(85, 28), Color.FromArgb(241, 245, 249), Color.FromArgb(71, 85, 105));
+            btnClearRules.Anchor = AnchorStyles.Bottom | AnchorStyles.Left;
             btnClearRules.Click += (_, _) => gridRules.Rows.Clear();
 
-            btnSavePreset = CreateStyledButton(new Point(368, 290), new Size(105, 28), Color.FromArgb(240, 249, 255), Color.FromArgb(3, 105, 161));
+            btnSavePreset = CreateStyledButton(new Point(448, 305), new Size(105, 28), Color.FromArgb(240, 249, 255), Color.FromArgb(3, 105, 161));
+            btnSavePreset.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
             btnSavePreset.Click += BtnSavePreset_Click;
 
-            btnLoadPreset = CreateStyledButton(new Point(479, 290), new Size(107, 28), Color.FromArgb(240, 249, 255), Color.FromArgb(3, 105, 161));
+            btnLoadPreset = CreateStyledButton(new Point(559, 305), new Size(107, 28), Color.FromArgb(240, 249, 255), Color.FromArgb(3, 105, 161));
+            btnLoadPreset.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
             btnLoadPreset.Click += BtnLoadPreset_Click;
 
             grpRules.Controls.AddRange(new Control[] { btnPickValues, gridRules, btnAddRule, btnDelRule, btnClearRules, btnSavePreset, btnLoadPreset });
 
-            rbXlsb = new RadioButton { Location = new Point(20, 570), AutoSize = true, Checked = true, Text = ".XLSB (Binary / Fast)", Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
-            rbXlsx = new RadioButton { Location = new Point(175, 570), AutoSize = true, Text = ".XLSX (Standard)", Font = new Font("Segoe UI", 9f) };
-            chkOpenAfter = new CheckBox { Location = new Point(330, 570), AutoSize = true, Checked = true, Font = new Font("Segoe UI", 9f) };
+            rbXlsb = new RadioButton { Location = new Point(20, 585), AutoSize = true, Checked = true, Anchor = AnchorStyles.Bottom | AnchorStyles.Left, Text = ".XLSB (Binary / Fast)", Font = new Font("Segoe UI", 9f, FontStyle.Bold) };
+            rbXlsx = new RadioButton { Location = new Point(175, 585), AutoSize = true, Anchor = AnchorStyles.Bottom | AnchorStyles.Left, Text = ".XLSX (Standard)", Font = new Font("Segoe UI", 9f) };
+            chkOpenAfter = new CheckBox { Location = new Point(330, 585), AutoSize = true, Checked = true, Anchor = AnchorStyles.Bottom | AnchorStyles.Left, Font = new Font("Segoe UI", 9f) };
 
-            btnRun = CreateStyledButton(new Point(18, 600), new Size(785, 40), Color.FromArgb(22, 101, 52), Color.White);
+            btnRun = CreateStyledButton(new Point(18, 615), new Size(865, 40), Color.FromArgb(22, 101, 52), Color.White);
+            btnRun.Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
             btnRun.Font = new Font("Segoe UI", 10f, FontStyle.Bold);
             btnRun.Click += BtnRun_Click;
 
-            btnCancel = CreateStyledButton(new Point(812, 600), new Size(134, 40), Color.FromArgb(226, 232, 240), Color.Black);
+            btnCancel = CreateStyledButton(new Point(892, 615), new Size(134, 40), Color.FromArgb(226, 232, 240), Color.Black);
+            btnCancel.Anchor = AnchorStyles.Bottom | AnchorStyles.Right;
             btnCancel.Enabled = false;
             btnCancel.Click += (_, _) => _cts?.Cancel();
 
-            progressBar = new ProgressBar { Location = new Point(18, 646), Size = new Size(928, 12), Minimum = 0, Maximum = 100 };
-            lblStatus = new Label { Location = new Point(18, 661), Size = new Size(928, 20), Font = new Font("Segoe UI", 8.5f), ForeColor = Color.FromArgb(71, 85, 105) };
+            progressBar = new ProgressBar { Location = new Point(18, 661), Size = new Size(1008, 12), Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right, Minimum = 0, Maximum = 100 };
+            lblStatus = new Label { Location = new Point(18, 676), Size = new Size(1008, 22), Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right, Font = new Font("Segoe UI", 8.5f), ForeColor = Color.FromArgb(71, 85, 105) };
 
             Controls.AddRange(new Control[] { pnlHeader, grpSource, grpConfig, grpColumns, grpRules, rbXlsb, rbXlsx, chkOpenAfter, btnRun, btnCancel, progressBar, lblStatus });
 
@@ -300,13 +338,124 @@ namespace GridForge
             return btn;
         }
 
-        private void UpdateLocalization()
+        private List<OperatorChoice> GetLocalizedOperators()
         {
             if (_isRu)
             {
-                Text = "GridForge v5.0 — Визуальный конструктор и движок баз Excel";
+                return new List<OperatorChoice>
+                {
+                    new() { Op = FilterOperator.ExcludeEquals, Text = "Исключить (точно равно)" },
+                    new() { Op = FilterOperator.ExcludeContains, Text = "Исключить (содержит)" },
+                    new() { Op = FilterOperator.ExcludeStartsWith, Text = "Исключить (начинается с)" },
+                    new() { Op = FilterOperator.IncludeEquals, Text = "Оставить (точно равно)" },
+                    new() { Op = FilterOperator.IncludeContains, Text = "Оставить (содержит)" },
+                    new() { Op = FilterOperator.IncludeStartsWith, Text = "Оставить (начинается с)" },
+                    new() { Op = FilterOperator.NotEmpty, Text = "Только не пустые" },
+                    new() { Op = FilterOperator.IsEmpty, Text = "Только пустые" }
+                };
+            }
+            else
+            {
+                return new List<OperatorChoice>
+                {
+                    new() { Op = FilterOperator.ExcludeEquals, Text = "Exclude (Equals)" },
+                    new() { Op = FilterOperator.ExcludeContains, Text = "Exclude (Contains)" },
+                    new() { Op = FilterOperator.ExcludeStartsWith, Text = "Exclude (Starts With)" },
+                    new() { Op = FilterOperator.IncludeEquals, Text = "Include Only (Equals)" },
+                    new() { Op = FilterOperator.IncludeContains, Text = "Include Only (Contains)" },
+                    new() { Op = FilterOperator.IncludeStartsWith, Text = "Include Only (Starts With)" },
+                    new() { Op = FilterOperator.NotEmpty, Text = "Not Empty (Skip Blanks)" },
+                    new() { Op = FilterOperator.IsEmpty, Text = "Is Empty (Blanks Only)" }
+                };
+            }
+        }
+
+        private void GridRules_EditingControlShowing(object? sender, DataGridViewEditingControlShowingEventArgs e)
+        {
+            if (e.Control is ComboBox cb && gridRules.CurrentCell != null)
+            {
+                int colIdx = gridRules.CurrentCell.ColumnIndex;
+                if (colIdx == 2)
+                {
+                    cb.DropDownStyle = ComboBoxStyle.DropDown;
+                    cb.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
+                    cb.AutoCompleteSource = AutoCompleteSource.ListItems;
+                    cb.DropDownWidth = Math.Max(cb.Width, 520);
+                }
+                else
+                {
+                    cb.DropDownStyle = ComboBoxStyle.DropDownList;
+                    cb.DropDownWidth = Math.Max(cb.Width, 260);
+                }
+            }
+        }
+
+        private async void GridRules_CellValueChanged(object? sender, DataGridViewCellEventArgs e)
+        {
+            if (e.RowIndex >= 0 && e.ColumnIndex == 0)
+            {
+                await PopulateValuesDropdownForRowAsync(e.RowIndex);
+            }
+        }
+
+        private async Task PopulateValuesDropdownForRowAsync(int rowIndex)
+        {
+            if (rowIndex < 0 || rowIndex >= gridRules.Rows.Count || _files.Count == 0) return;
+            var row = gridRules.Rows[rowIndex];
+            string colStr = row.Cells["ColLetter"].Value?.ToString() ?? "";
+            int colIdx = MergeEngine.ColumnToIndex(colStr);
+            if (colIdx < 0) return;
+
+            if (!_columnValuesCache.TryGetValue(colIdx, out var cachedList))
+            {
+                lblStatus.Text = _isRu ? $"Загрузка значений для столбца {colStr}..." : $"Loading values for {colStr}...";
+                try
+                {
+                    using var cts = new CancellationTokenSource();
+                    string sheet = cmbSheet.Text.Trim();
+                    int hdr = (int)numHeaderRows.Value;
+                    var freqs = await Task.Run(() => MergeEngine.ScanUniqueColumnValues(_files.ToArray(), sheet, hdr, colIdx, cts.Token));
+                    cachedList = freqs
+                        .OrderByDescending(x => x.Value)
+                        .Select(x => x.Key)
+                        .Where(k => k.Length > 0)
+                        .ToList();
+                    _columnValuesCache[colIdx] = cachedList;
+                    lblStatus.Text = _isRu ? "Готово." : "Ready.";
+                }
+                catch
+                {
+                    cachedList = new List<string>();
+                }
+            }
+
+            if (row.Cells["ColVal"] is DataGridViewComboBoxCell valCell)
+            {
+                string currentVal = valCell.Value?.ToString() ?? "";
+                valCell.Items.Clear();
+                if (!string.IsNullOrEmpty(currentVal) && !cachedList.Contains(currentVal))
+                    valCell.Items.Add(currentVal);
+                foreach (var item in cachedList)
+                    valCell.Items.Add(item);
+            }
+        }
+        private void UpdateLocalization()
+        {
+            var ops = GetLocalizedOperators();
+            var opCol = (DataGridViewComboBoxColumn)gridRules.Columns["ColOp"]!;
+            var savedOps = new List<FilterOperator>();
+            foreach (DataGridViewRow r in gridRules.Rows)
+                savedOps.Add(r.Cells["ColOp"].Value is FilterOperator fo ? fo : FilterOperator.ExcludeEquals);
+
+            opCol.DataSource = ops;
+            for (int i = 0; i < gridRules.Rows.Count && i < savedOps.Count; i++)
+                gridRules.Rows[i].Cells["ColOp"].Value = savedOps[i];
+
+            if (_isRu)
+            {
+                Text = "GridForge v5.1 — Визуальный конструктор и движок баз Excel";
                 lblAppTitle.Text = "GridForge — Потоковый объединитель и визуальный фильтр таблиц Excel";
-                lblAppSub.Text = "Автоопределение имен столбцов • Выбор значений галочками • Разбивка по 900 тыс. строк • Экспорт в .XLSB";
+                lblAppSub.Text = "Автоопределение имен столбцов • Выбор значений из списка • Разбивка по 900 тыс. строк • Экспорт в .XLSB";
                 grpSource.Text = "1. Исходные файлы (перетащите сюда или выберите)";
                 btnSelectFiles.Text = "Выбрать файлы...";
                 btnSelectFolder.Text = "Выбрать папку...";
@@ -321,10 +470,10 @@ namespace GridForge
                 btnColsNone.Text = "Снять все";
                 btnRefreshCols.Text = "Обновить";
                 grpRules.Text = "3Б. Фильтры по столбцам";
-                btnPickValues.Text = "🔍 Выбрать столбец и отметить значения для фильтра (как в Excel)...";
+                btnPickValues.Text = "🔍 Массовый выбор значений столбца галочками (как в Excel)...";
                 gridRules.Columns["ColLetter"]!.HeaderText = "Столбец";
-                gridRules.Columns["ColOp"]!.HeaderText = "Правило";
-                gridRules.Columns["ColVal"]!.HeaderText = "Значение";
+                gridRules.Columns["ColOp"]!.HeaderText = "Условие";
+                gridRules.Columns["ColVal"]!.HeaderText = "Значение (из таблицы или вручную)";
                 btnAddRule.Text = "+ Правило";
                 btnDelRule.Text = "- Удалить";
                 btnClearRules.Text = "Очистить";
@@ -337,14 +486,14 @@ namespace GridForge
             }
             else
             {
-                Text = "GridForge v5.0 — Visual Excel Database Engine";
-                lblAppTitle.Text = "GridForge — Streaming Excel Merger & Visual Filter Builder";
+                Text = "GridForge v5.1 — Visual Excel Database Engine";
+                lblAppTitle.Text = "GridForge — Streaming Excel Merger && Visual Filter Builder";
                 lblAppSub.Text = "Auto Column Header Detection • Excel-Style Value Picker • Auto Sheet Split • Binary .XLSB Export";
-                grpSource.Text = "1. Source Workbooks (Drag & Drop files here or browse)";
+                grpSource.Text = "1. Source Workbooks (Drag && Drop files here or browse)";
                 btnSelectFiles.Text = "Select Files...";
                 btnSelectFolder.Text = "Select Folder...";
                 btnClearFiles.Text = "Clear";
-                grpConfig.Text = "2. Sheet & Split Settings";
+                grpConfig.Text = "2. Sheet && Split Settings";
                 lblSheet.Text = "Sheet (blank=all):";
                 lblHeaderRows.Text = "Header Row:";
                 lblMaxRows.Text = "Max Rows/Sheet:";
@@ -354,17 +503,17 @@ namespace GridForge
                 btnColsNone.Text = "Unselect All";
                 btnRefreshCols.Text = "Refresh";
                 grpRules.Text = "3B. Column Filter Rules";
-                btnPickValues.Text = "🔍 Scan Column & Pick Values to Include / Exclude...";
+                btnPickValues.Text = "🔍 Bulk Scan Column && Pick Values with Checkboxes (Excel-Style)...";
                 gridRules.Columns["ColLetter"]!.HeaderText = "Column";
-                gridRules.Columns["ColOp"]!.HeaderText = "Operator";
-                gridRules.Columns["ColVal"]!.HeaderText = "Value";
+                gridRules.Columns["ColOp"]!.HeaderText = "Condition";
+                gridRules.Columns["ColVal"]!.HeaderText = "Value (pick from list or type)";
                 btnAddRule.Text = "+ Add Rule";
                 btnDelRule.Text = "- Remove";
                 btnClearRules.Text = "Clear";
                 btnSavePreset.Text = "Save Preset";
                 btnLoadPreset.Text = "Load Preset";
                 chkOpenAfter.Text = "Open output workbook after completion";
-                btnRun.Text = "MERGE & EXPORT WORKBOOK";
+                btnRun.Text = "MERGE && EXPORT WORKBOOK";
                 btnCancel.Text = "Cancel";
                 if (btnRun.Enabled) lblStatus.Text = "Select Excel files to auto-detect column names and configure filters.";
             }
@@ -390,6 +539,7 @@ namespace GridForge
 
             if (valid.Count == 0) return;
             _files = valid;
+            _columnValuesCache.Clear();
             UpdateFilesLabel();
 
             try
@@ -409,6 +559,7 @@ namespace GridForge
         private void ReloadColumnsFromSelectedFile()
         {
             if (_files.Count == 0) return;
+            _columnValuesCache.Clear();
             try
             {
                 _detectedColumns = MergeEngine.ReadColumnHeaders(_files[0], cmbSheet.Text.Trim(), (int)numHeaderRows.Value);
@@ -445,7 +596,7 @@ namespace GridForge
             using var colDialog = new Form
             {
                 Text = _isRu ? "Выберите столбец для фильтрации" : "Select Column to Filter",
-                Size = new Size(400, 150),
+                Size = new Size(440, 155),
                 StartPosition = FormStartPosition.CenterParent,
                 FormBorderStyle = FormBorderStyle.FixedDialog,
                 MaximizeBox = false,
@@ -455,19 +606,20 @@ namespace GridForge
             var cmbCol = new ComboBox
             {
                 Location = new Point(16, 18),
-                Size = new Size(350, 26),
+                Size = new Size(390, 26),
                 DropDownStyle = ComboBoxStyle.DropDownList,
                 Font = new Font("Segoe UI", 9.5f)
             };
             foreach (var c in _detectedColumns) cmbCol.Items.Add(c);
+            int anIdx = _detectedColumns.FindIndex(c => c.Letter == "AN");
             int vIdx = _detectedColumns.FindIndex(c => c.Letter == "V");
-            cmbCol.SelectedIndex = vIdx >= 0 ? vIdx : 0;
+            cmbCol.SelectedIndex = anIdx >= 0 ? anIdx : (vIdx >= 0 ? vIdx : 0);
 
             var btnScan = new Button
             {
                 Text = _isRu ? "Загрузить значения столбца" : "Scan Column Values",
                 Location = new Point(16, 58),
-                Size = new Size(350, 34),
+                Size = new Size(390, 34),
                 BackColor = Color.FromArgb(24, 58, 92),
                 ForeColor = Color.White,
                 FlatStyle = FlatStyle.Flat,
@@ -488,6 +640,7 @@ namespace GridForge
                 var freqs = await Task.Run(() => MergeEngine.ScanUniqueColumnValues(
                     _files.ToArray(), cmbSheet.Text.Trim(), (int)numHeaderRows.Value, chosenCol.Index, scanCts.Token));
 
+                _columnValuesCache[chosenCol.Index] = freqs.OrderByDescending(x => x.Value).Select(x => x.Key).Where(k => k.Length > 0).ToList();
                 lblStatus.Text = _isRu ? "Готово." : "Ready.";
 
                 using var valDlg = new ValuePickerDialog(chosenCol.DisplayText, freqs, _isRu);
@@ -495,15 +648,17 @@ namespace GridForge
                 {
                     foreach (var v in valDlg.SelectedValues)
                     {
+                        int rIdx;
                         if (string.IsNullOrEmpty(v))
                         {
                             var op = valDlg.ChosenOperator == FilterOperator.ExcludeEquals ? FilterOperator.NotEmpty : FilterOperator.IsEmpty;
-                            gridRules.Rows.Add(chosenCol.DisplayText, op, "");
+                            rIdx = gridRules.Rows.Add(chosenCol.DisplayText, op, "");
                         }
                         else
                         {
-                            gridRules.Rows.Add(chosenCol.DisplayText, valDlg.ChosenOperator, v);
+                            rIdx = gridRules.Rows.Add(chosenCol.DisplayText, valDlg.ChosenOperator, v);
                         }
+                        await PopulateValuesDropdownForRowAsync(rIdx);
                     }
                 }
             }
@@ -547,7 +702,6 @@ namespace GridForge
                 AddFilesAndDetectStructure(found);
             }
         }
-
         private MergeProfile GetCurrentProfile()
         {
             var selectedLetters = new List<string>();
@@ -588,7 +742,7 @@ namespace GridForge
             File.WriteAllText(sfd.FileName, JsonSerializer.Serialize(GetCurrentProfile(), new JsonSerializerOptions { WriteIndented = true }));
         }
 
-        private void BtnLoadPreset_Click(object? sender, EventArgs e)
+        private async void BtnLoadPreset_Click(object? sender, EventArgs e)
         {
             using var ofd = new OpenFileDialog { Filter = "GridForge Preset (*.json)|*.json" };
             if (ofd.ShowDialog() != DialogResult.OK) return;
@@ -614,7 +768,10 @@ namespace GridForge
 
             gridRules.Rows.Clear();
             foreach (var r in p.Rules)
-                gridRules.Rows.Add(r.ColumnLetter, r.Operator, r.Value);
+            {
+                int rIdx = gridRules.Rows.Add(r.ColumnLetter, r.Operator, r.Value);
+                await PopulateValuesDropdownForRowAsync(rIdx);
+            }
         }
 
         private async void BtnRun_Click(object? sender, EventArgs e)
