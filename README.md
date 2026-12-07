@@ -5,7 +5,7 @@
 # ⚡ GridForge
 
 **Universal High-Speed Streaming Merger, Visual Filter Builder & `.XLSB` Exporter for Massive Excel Databases**
-
+🌐 **English** | [Русский](README.ru.md) | [Türkçe](README.tr.md)
 [![Build Status](https://shields.io)](../../actions)
 [![Latest Release](https://shields.io)](../../releases/latest)
 [![.NET 8.0](https://shields.io)](https://microsoft.com)
