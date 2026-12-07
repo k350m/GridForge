@@ -1,0 +1,43 @@
+name: Build and Release GridForge
+
+on:
+  push:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Setup .NET 8
+      uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: 8.0.x
+
+    - name: Publish Portable App
+      run: dotnet publish GridForge.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -o ./release_folder
+
+    - name: Create ZIP Archive
+      shell: pwsh
+      run: Compress-Archive -Path ./release_folder/* -DestinationPath ./GridForge-Windows-x64.zip -Force
+
+    - name: Publish to GitHub Releases
+      uses: softprops/action-gh-release@v2
+      with:
+        tag_name: v4.0.${{ github.run_number }}
+        name: GridForge v4.0.${{ github.run_number }}
+        body: |
+          **GridForge v4.0** — Universal Streaming Excel Merger & Dynamic Filter Engine (Windows x64 Portable).
+          
+          ### Quick Start:
+          1. Download `GridForge-Windows-x64.zip` below.
+          2. Extract to any folder (no admin privileges required).
+          3. Run `GridForge.exe`.
+        files: ./GridForge-Windows-x64.zip
