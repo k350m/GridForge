@@ -405,7 +405,6 @@ namespace GridForge
             }
         }
 
-
         private async void GridRules_CellValueChanged(object? sender, DataGridViewCellEventArgs e)
         {
             if (e.RowIndex >= 0 && e.ColumnIndex == 0)
