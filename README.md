@@ -2,7 +2,7 @@
 
 <img src="logo.png" width="130" alt="GridForge Logo" />
 
-# ⚡ GridForge
+#  GridForge
 
 **Universal High-Speed Streaming Merger, Visual Filter Builder & `.XLSB` Exporter for Massive Excel Databases**
 🌐 **English** | [Русский](README.ru.md) | [Türkçe](README.tr.md)
