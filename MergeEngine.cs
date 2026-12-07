@@ -23,6 +23,15 @@ namespace GridForge
         IsEmpty
     }
 
+    public sealed class ColumnInfo
+    {
+        public int Index { get; set; }
+        public string Letter { get; set; } = "";
+        public string HeaderName { get; set; } = "";
+        public string DisplayText => string.IsNullOrWhiteSpace(HeaderName) ? $"[{Letter}] (Column {Index + 1})" : $"[{Letter}] {HeaderName}";
+        public override string ToString() => DisplayText;
+    }
+
     public sealed class FilterRule
     {
         public string ColumnLetter { get; set; } = "";
@@ -35,7 +44,7 @@ namespace GridForge
         public string SheetName { get; set; } = "";
         public int HeaderRows { get; set; } = 4;
         public int MaxRowsPerSheet { get; set; } = 900_000;
-        public string OutputColumns { get; set; } = "";
+        public List<string> SelectedColumnLetters { get; set; } = new();
         public bool ExportAsXlsb { get; set; } = true;
         public bool AddSourceFileColumn { get; set; } = false;
         public List<FilterRule> Rules { get; set; } = new();
@@ -52,6 +61,35 @@ namespace GridForge
 
     public static class MergeEngine
     {
+        public static string IndexToColumnLetter(int index)
+        {
+            string res = "";
+            int n = index + 1;
+            while (n > 0)
+            {
+                int rem = (n - 1) % 26;
+                res = (char)('A' + rem) + res;
+                n = (n - 1) / 26;
+            }
+            return res;
+        }
+
+        public static int ColumnToIndex(string col)
+        {
+            if (string.IsNullOrWhiteSpace(col)) return -1;
+            string s = col.Trim().ToUpperInvariant();
+            if (s.StartsWith("[") && s.Contains(']'))
+                s = s.Substring(1, s.IndexOf(']') - 1).Trim();
+
+            int sum = 0;
+            for (int i = 0; i < s.Length; i++)
+            {
+                if (s[i] < 'A' || s[i] > 'Z') return -1;
+                sum = sum * 26 + (s[i] - 'A' + 1);
+            }
+            return sum - 1;
+        }
+
         public static List<string> ReadSheetNames(string filePath)
         {
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
@@ -64,48 +102,102 @@ namespace GridForge
             } while (reader.NextResult());
             return list;
         }
-
-        public static int ColumnToIndex(string col)
+        public static List<ColumnInfo> ReadColumnHeaders(string filePath, string sheetName, int headerRowNumber)
         {
-            if (string.IsNullOrWhiteSpace(col)) return -1;
-            string s = col.Trim().ToUpperInvariant();
-            int sum = 0;
-            for (int i = 0; i < s.Length; i++)
-            {
-                if (s[i] < 'A' || s[i] > 'Z') return -1;
-                sum = sum * 26 + (s[i] - 'A' + 1);
-            }
-            return sum - 1;
-        }
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+            var cols = new List<ColumnInfo>();
+            int targetRow = Math.Max(1, headerRowNumber);
 
-        public static List<int> ParseColumns(string input)
-        {
-            var cols = new List<int>();
-            if (string.IsNullOrWhiteSpace(input)) return cols;
+            using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 65536);
+            using var reader = ExcelReaderFactory.CreateReader(stream);
 
-            var tokens = input.Split(new[] { ',', ';', ' ' }, StringSplitOptions.RemoveEmptyEntries);
-            foreach (var token in tokens)
+            do
             {
-                int dash = token.IndexOf('-');
-                if (dash > 0)
+                if (!string.IsNullOrWhiteSpace(sheetName) &&
+                    !reader.Name.Equals(sheetName.Trim(), StringComparison.OrdinalIgnoreCase) &&
+                    !reader.Name.Contains(sheetName.Trim(), StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                int r = 0;
+                int maxCols = 0;
+                string[] lastValidHeaders = Array.Empty<string>();
+
+                while (reader.Read())
                 {
-                    int start = ColumnToIndex(token.Substring(0, dash));
-                    int end = ColumnToIndex(token.Substring(dash + 1));
-                    if (start >= 0 && end >= start)
+                    r++;
+                    if (reader.FieldCount > maxCols)
                     {
-                        for (int i = start; i <= end; i++)
-                            if (!cols.Contains(i)) cols.Add(i);
+                        maxCols = reader.FieldCount;
+                        Array.Resize(ref lastValidHeaders, maxCols);
                     }
+
+                    for (int c = 0; c < reader.FieldCount; c++)
+                    {
+                        string val = reader.GetValue(c)?.ToString()?.Replace("\r", " ").Replace("\n", " ").Trim() ?? "";
+                        if (!string.IsNullOrEmpty(val))
+                            lastValidHeaders[c] = val;
+                    }
+
+                    if (r >= targetRow) break;
                 }
-                else
+
+                for (int c = 0; c < maxCols; c++)
                 {
-                    int idx = ColumnToIndex(token);
-                    if (idx >= 0 && !cols.Contains(idx)) cols.Add(idx);
+                    cols.Add(new ColumnInfo
+                    {
+                        Index = c,
+                        Letter = IndexToColumnLetter(c),
+                        HeaderName = c < lastValidHeaders.Length ? (lastValidHeaders[c] ?? "") : ""
+                    });
                 }
-            }
+                break;
+            } while (reader.NextResult());
+
             return cols;
         }
 
+        public static Dictionary<string, int> ScanUniqueColumnValues(string[] files, string sheetName, int headerRows, int colIndex, CancellationToken ct)
+        {
+            Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
+            var freq = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var file in files)
+            {
+                ct.ThrowIfCancellationRequested();
+                using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 1048576, FileOptions.SequentialScan);
+                using var reader = ExcelReaderFactory.CreateReader(fs);
+
+                do
+                {
+                    if (!string.IsNullOrWhiteSpace(sheetName) &&
+                        !reader.Name.Equals(sheetName.Trim(), StringComparison.OrdinalIgnoreCase) &&
+                        !reader.Name.Contains(sheetName.Trim(), StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    int r = 0;
+                    while (reader.Read())
+                    {
+                        r++;
+                        if (r <= headerRows) continue;
+                        if (r % 50_000 == 0) ct.ThrowIfCancellationRequested();
+
+                        string val = colIndex < reader.FieldCount ? (reader.GetValue(colIndex)?.ToString()?.Trim() ?? "") : "";
+                        if (freq.TryGetValue(val, out int cnt))
+                        {
+                            freq[val] = cnt + 1;
+                        }
+                        else if (freq.Count < 5000)
+                        {
+                            freq[val] = 1;
+                        }
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(sheetName)) break;
+                } while (reader.NextResult());
+            }
+
+            return freq;
+        }
         public static MergeReport Run(
             string[] files, string outputPath, MergeProfile profile, bool isRu,
             IProgress<(int pct, string status)> progress, CancellationToken ct)
@@ -133,7 +225,13 @@ namespace GridForge
                 .Where(r => r.Op == FilterOperator.ExcludeEquals || r.Op == FilterOperator.ExcludeContains || r.Op == FilterOperator.ExcludeStartsWith)
                 .ToList();
 
-            var selectedCols = ParseColumns(profile.OutputColumns);
+            var selectedCols = profile.SelectedColumnLetters
+                .Select(ColumnToIndex)
+                .Where(idx => idx >= 0)
+                .Distinct()
+                .OrderBy(idx => idx)
+                .ToList();
+
             bool useColFilter = selectedCols.Count > 0;
 
             long kept = 0;
@@ -238,13 +336,13 @@ namespace GridForge
                     if (!string.IsNullOrWhiteSpace(profile.SheetName)) break;
                 } while (reader.NextResult());
             }
+
             if (buffer.Count > 0)
             {
                 FlushRows(ws, buffer, profile.HeaderRows + 1 + (rowsOnSheet - buffer.Count));
                 buffer.Clear();
             }
             StyleHeader(ws, profile.HeaderRows, maxCols);
-
             string finalPath;
             if (!profile.ExportAsXlsb)
             {
@@ -387,7 +485,7 @@ namespace GridForge
                 app.ScreenUpdating = false;
                 wbs = app.Workbooks;
                 wb = wbs.Open(sourceXlsx);
-                wb.SaveAs(targetXlsb, 50); // 50 = xlExcel12 (.xlsb)
+                wb.SaveAs(targetXlsb, 50);
                 wb.Close(false);
                 app.Quit();
                 return targetXlsb;
