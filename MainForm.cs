@@ -386,12 +386,15 @@ namespace GridForge
         {
             if (e.Control is ComboBox cb && gridRules.CurrentCell != null)
             {
+                cb.FlatStyle = FlatStyle.Flat;
+                cb.BackColor = Color.White;
+                cb.ForeColor = Color.Black;
+                cb.AutoCompleteMode = AutoCompleteMode.None;
+
                 int colIdx = gridRules.CurrentCell.ColumnIndex;
                 if (colIdx == 2)
                 {
                     cb.DropDownStyle = ComboBoxStyle.DropDown;
-                    cb.AutoCompleteMode = AutoCompleteMode.SuggestAppend;
-                    cb.AutoCompleteSource = AutoCompleteSource.ListItems;
                     cb.DropDownWidth = Math.Max(cb.Width, 520);
                 }
                 else
@@ -401,6 +404,7 @@ namespace GridForge
                 }
             }
         }
+
 
         private async void GridRules_CellValueChanged(object? sender, DataGridViewCellEventArgs e)
         {
