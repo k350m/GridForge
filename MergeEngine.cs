@@ -88,48 +88,58 @@ namespace GridForge
             }
             return sum - 1;
         }
-
-        public static List<string> ReadSheetNames(string filePath)
+        public static List<ColumnInfo> ReadColumnHeaders(string filePath, string sheetName, int headerRowNumber)
         {
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-            var list = new List<string>();
+            var cols = new List<ColumnInfo>();
+            int targetRow = Math.Max(1, headerRowNumber);
+
             using var stream = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 65536);
             using var reader = ExcelReaderFactory.CreateReader(stream);
+
             do
             {
-                list.Add(reader.Name);
+                if (!string.IsNullOrWhiteSpace(sheetName) &&
+                    !reader.Name.Equals(sheetName.Trim(), StringComparison.OrdinalIgnoreCase) &&
+                    !reader.Name.Contains(sheetName.Trim(), StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                int r = 0;
+                int maxCols = 0;
+                string[] lastValidHeaders = Array.Empty<string>();
+
+                while (reader.Read())
+                {
+                    r++;
+                    if (reader.FieldCount > maxCols)
+                    {
+                        maxCols = reader.FieldCount;
+                        Array.Resize(ref lastValidHeaders, maxCols);
+                    }
+
+                    for (int c = 0; c < reader.FieldCount; c++)
+                    {
+                        string val = reader.GetValue(c)?.ToString()?.Replace("\r", " ").Replace("\n", " ").Trim() ?? "";
+                        if (!string.IsNullOrEmpty(val))
+                            lastValidHeaders[c] = val;
+                    }
+
+                    if (r >= targetRow) break;
+                }
+
+                for (int c = 0; c < maxCols; c++)
+                {
+                    cols.Add(new ColumnInfo
+                    {
+                        Index = c,
+                        Letter = IndexToColumnLetter(c),
+                        HeaderName = c < lastValidHeaders.Length ? (lastValidHeaders[c] ?? "") : ""
+                    });
+                }
+                break;
             } while (reader.NextResult());
-            return list;
-        }
-    public static class MergeEngine
-    {
-        public static string IndexToColumnLetter(int index)
-        {
-            string res = "";
-            int n = index + 1;
-            while (n > 0)
-            {
-                int rem = (n - 1) % 26;
-                res = (char)('A' + rem) + res;
-                n = (n - 1) / 26;
-            }
-            return res;
-        }
 
-        public static int ColumnToIndex(string col)
-        {
-            if (string.IsNullOrWhiteSpace(col)) return -1;
-            string s = col.Trim().ToUpperInvariant();
-            if (s.StartsWith("[") && s.Contains(']'))
-                s = s.Substring(1, s.IndexOf(']') - 1).Trim();
-
-            int sum = 0;
-            for (int i = 0; i < s.Length; i++)
-            {
-                if (s[i] < 'A' || s[i] > 'Z') return -1;
-                sum = sum * 26 + (s[i] - 'A' + 1);
-            }
-            return sum - 1;
+            return cols;
         }
 
         public static List<string> ReadSheetNames(string filePath)
